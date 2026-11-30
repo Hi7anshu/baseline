@@ -64,6 +64,11 @@ from your profile.
 
 ## Getting your training in
 
+**Via Claude (any Hevy account — the easiest).** Connect Hevy in Claude (Settings → Connectors).
+On the **Data** tab, tap **Open Claude**: the request is already typed. Copy Claude's reply, come
+back and tap **Paste and import**. Baseline never sees a key and makes no network call — Claude
+reads Hevy, you carry the reply over. Pasting again only refreshes the days it covers.
+
 **CSV (any Hevy account).** In Hevy: Settings → Export & Import Data → Export Workout Data.
 Save the file, open the **Data** tab, pick it. Hevy exports your whole history every time, so a
 re-import refreshes every day it covers — editing a past session in Hevy and re-exporting

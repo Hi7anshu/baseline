@@ -4,6 +4,7 @@ import { registerCustom } from './vendor/lib/exercises.js'
 import { loadState, saveState, loadSettings, saveSettings, emptyState } from './lib/store.js'
 import { reresolveCustoms } from './lib/match.js'
 import { applyTheme, watchSystem } from './lib/theme.js'
+import { dataAge, agoLabel } from './lib/freshness.js'
 import Recovery from './views/Recovery.jsx'
 import Training from './views/Training.jsx'
 import Body from './views/Body.jsx'
@@ -11,13 +12,30 @@ import Sleep from './views/Sleep.jsx'
 import Fuel from './views/Fuel.jsx'
 import Data from './views/Data.jsx'
 
+// Drawn rather than typed: the Unicode glyphs these replaced came from whatever font each phone
+// fell back to, so the strip looked different on every device.
+const ICON = {
+  recovery: 'M3 12h4l2.5-6 4 12 2.5-6H21',
+  training: 'M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11',
+  sleep: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
+  body: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM5 9.5l7 1.5 7-1.5M12 11v4m0 0-3 7m3-7 3 7',
+  fuel: 'M12 21c3.9 0 6.5-2.6 6.5-6.3 0-3.6-2.7-6-4.2-8.7-.4 2.2-1.6 3.4-2.8 4C11.3 7 9.9 4.8 8 3c.3 3.4-2.5 6.1-2.5 11.2C5.5 18.2 8.1 21 12 21Z',
+  data: 'M4 9h13l-3.5-3.5M20 15H7l3.5 3.5',
+}
+
+const Icon = ({ id }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d={ICON[id]} />
+  </svg>
+)
+
 const TABS = [
-  { id: 'recovery', label: 'Recovery', icon: '◱' },
-  { id: 'training', label: 'Training', icon: '▤' },
-  { id: 'sleep', label: 'Sleep', icon: '☾' },
-  { id: 'body', label: 'Body', icon: '⬡' },
-  { id: 'fuel', label: 'Fuel', icon: '◈' },
-  { id: 'data', label: 'Data', icon: '⇄' },
+  { id: 'recovery', label: 'Recovery' },
+  { id: 'training', label: 'Training' },
+  { id: 'sleep', label: 'Sleep' },
+  { id: 'body', label: 'Body' },
+  { id: 'fuel', label: 'Fuel' },
+  { id: 'data', label: 'Data' },
 ]
 
 // Training is a read-only view of the imported log, so it has nothing to show until something is
@@ -94,6 +112,9 @@ export default function App() {
   const fatigue = useMemo(() => fatigueOf(S.workouts, now, opts), [S.workouts, now, opts, customKey])
   const strength = useMemo(() => strengthOf(S.workouts, now, opts), [S.workouts, now, opts, customKey])
 
+  // Shown on every screen but Data: each one reads differently when the import is a week old.
+  const age = dataAge(S, now)
+
   if (!ready) return <div className="boot">Loading…</div>
 
   const blocked = !S.workouts.length && NEEDS_TRAINING.has(tab)
@@ -103,10 +124,11 @@ export default function App() {
     <div className="app">
       <header className="top">
         <h1>{TABS.find(t => t.id === tab).label}</h1>
-        {S.workouts.length > 0 && (
-          <span className="top-sub">
-            {S.workouts.length} workout{S.workouts.length === 1 ? '' : 's'}
-          </span>
+        {S.workouts.length > 0 && tab !== 'data' && (
+          <button className={'fresh' + (age.stale ? ' stale' : '')} onClick={() => setTab('data')}>
+            <span className={'dot-state' + (age.stale ? ' stale' : '')} aria-hidden="true" />
+            Hevy · {agoLabel(age.days)}
+          </button>
         )}
       </header>
 
@@ -132,7 +154,7 @@ export default function App() {
             className={'tab' + (tab === t.id ? ' on' : '')}
             onClick={() => setTab(t.id)}
           >
-            <span className="tab-i" aria-hidden="true">{t.icon}</span>
+            <span className="tab-i" aria-hidden="true"><Icon id={t.id} /></span>
             <span className="tab-l">{t.label}</span>
           </button>
         ))}

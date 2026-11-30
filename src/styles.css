@@ -687,3 +687,92 @@ select.input { appearance: none; }
 .site-row { grid-template-columns: 4.6rem 1fr; align-items: start; gap: 12px; padding: 10px 8px; }
 .site-row .r-name { font-weight: 600; white-space: normal; }
 .site-how { font-size: 12.5px; line-height: 1.5; color: var(--dim); }
+
+/* ---------------------------------------------------------- 2026-11 refresh --
+   Three months in. Same tokens, same meanings, quieter chrome: card titles become sentence
+   case in the ink colour (the uppercase grey labels all read at the same volume, so nothing
+   led), the tab strip gets drawn icons instead of Unicode glyphs that rendered differently on
+   every phone, and the header carries the one fact every screen depends on — how fresh the
+   Hevy data is. */
+
+:root {
+  --bg: #0a0c10;
+  --card: #12161c;
+  --sunk: #0c0f14;
+  --line: #1e242c;
+  --ink: #eef1f5;
+  --dim: #9aa4b0;
+  --faint: #6b7581;
+  --accent: #4b8dff;
+  --radius: 16px;
+}
+:root[data-theme="light"] {
+  --bg: #f3f5f8;
+  --line: #e1e5eb;
+  --accent: #0a66d6;
+}
+
+.top { align-items: center; padding-bottom: 10px; }
+.top h1 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+
+.fresh {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
+  appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--dim);
+  font: inherit; font-size: 12.5px; padding: 5px 11px 5px 9px; border-radius: 999px; cursor: pointer;
+}
+.fresh.stale { color: var(--recovering); border-color: color-mix(in srgb, var(--recovering) 40%, var(--line)); }
+
+.dot-state {
+  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--ready); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ready) 22%, transparent);
+}
+.dot-state.stale { background: var(--recovering); box-shadow: 0 0 0 3px color-mix(in srgb, var(--recovering) 22%, transparent); }
+.dot-state.off { background: var(--faint); box-shadow: none; }
+
+.c-h {
+  font-size: 15px; font-weight: 650; color: var(--ink);
+  text-transform: none; letter-spacing: -.005em; margin-bottom: 10px;
+}
+.card { border-color: var(--line); }
+.btn { border-radius: 12px; transition: transform .08s ease; }
+.btn:active:not(:disabled) { transform: scale(.98); }
+a.btn { display: block; text-align: center; text-decoration: none; }
+.seg { border-radius: 12px; }
+.seg-b { border-radius: 9px; padding: 8px 0; }
+
+.tab { padding: 8px 2px 6px; gap: 3px; font-size: 10.5px; }
+.tab-i { width: 34px; height: 24px; display: grid; place-items: center; border-radius: 999px; transition: background .15s ease; }
+.tab-i svg { width: 20px; height: 20px; }
+.tab.on .tab-i { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.tab.on .tab-l { font-weight: 600; }
+
+/* -------------------------------------------------------------- hevy hub -- */
+
+.hub-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.hub-head > div { flex: 1; min-width: 0; }
+.hub-t { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.hub-s { margin: 2px 0 0; font-size: 13px; color: var(--dim); }
+.hub-s.stale { color: var(--recovering); }
+.hub .dot-state { width: 10px; height: 10px; }
+
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 18px; }
+.steps > li { position: relative; padding-left: 38px; counter-increment: step; display: grid; gap: 10px; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 0; top: -1px;
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--sunk); border: 1px solid var(--line); color: var(--dim);
+  font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.steps > li + li::after {
+  content: ''; position: absolute; left: 12.5px; top: -18px; height: 16px; width: 1px; background: var(--line);
+}
+.step-h { font-size: 15px; font-weight: 620; line-height: 1.3; }
+.step-p { margin: -4px 0 0; font-size: 13px; color: var(--dim); }
+.steps .check { margin-top: 0; }
+.steps .input.area { margin: 0; min-height: 64px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px !important; }
+
+.why { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.why summary { cursor: pointer; color: var(--dim); font-size: 13px; }
+.why p { margin: 10px 0 0; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
+.hub .note { margin-top: 14px; }

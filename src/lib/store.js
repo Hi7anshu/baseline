@@ -29,7 +29,9 @@ export const defaultSettings = () => ({
   syncCursor: null,  // page cursor for /v1/workouts/events
   bodyweightKg: null,// fallback for bodyweight-exercise fatigue when Hevy has no measurement
   theme: 'system',   // 'system' | 'light' | 'dark'
-  lastImport: null   // ISO timestamp of the last successful file import
+  lastImport: null,  // ISO timestamp of the last successful file import
+  route: 'claude',   // how training arrives: 'claude' (Hevy connector) | 'file' | 'api'
+  lastBridge: null,  // ISO timestamp of the last pasted Claude reply
 })
 
 export async function loadState() {

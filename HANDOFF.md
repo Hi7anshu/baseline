@@ -1,6 +1,7 @@
 # Handoff
 
-Written 2026-09-07, updated 2026-09-07 after the first real week of use. Read this plus
+Written 2026-09-07, updated 2026-09-07 after the first real week of use, and 2026-11-30 when
+the Hevy connector arrived. Read this plus
 `README.md` before changing anything.
 
 **Live:** https://hi7anshu.github.io/baseline/ · **Repo:** `Hi7anshu/baseline` (public, AGPL-3.0)
@@ -49,6 +50,7 @@ Two facts make the no-server design possible. Verify both still hold before assu
 | Linked export file + one-button refresh | Done **where the browser allows it** — see below |
 | Stale-data warning | Done — `lib/freshness.js`, banner on Recovery, note on Data |
 | Hevy API sync | **Written, never run against a real key** — he has no Pro, see below |
+| Sync via Claude (Hevy connector) | Done 2026-11-30 — **the primary route now**, see below |
 | Body-weight import | Done — tested against his real file 2026-09-07 |
 
 ### Hevy Pro: answered, and the answer is no
@@ -60,6 +62,45 @@ He confirmed on 2026-09-07 that he has no Pro key and cannot test the API path. 
 - `/v1/body_measurements` is likewise unavailable. Body weight came in through the file import,
   which means **the body-weight import path is now tested against a real file** and works.
 - Stop asking him to check. It is settled until he says otherwise.
+
+## Sync via Claude: the route that replaced the CSV
+
+On 2026-11-30 he connected Hevy to Claude. The connector (`get_user_workouts`) works on his
+**free** account (`is_pro: false` confirmed) and returns exactly the shape of the Pro API's
+`GET /v1/workouts`: Hevy ids, template ids, typed sets. Baseline cannot call the connector — it
+lives in his Claude account — so `lib/bridge.js` closes the loop by hand:
+
+1. **Open Claude** links to `claude.ai/new?q=<request>`, prefilled with a request that names the
+   tool, the page range (from a week before his newest workout — late edits — or everything) and
+   the reply shape. **Copy request** is the fallback if the prefill ever stops working.
+2. He copies Claude's reply; **Paste and import** reads the clipboard (a text box is the fallback
+   where the browser refuses).
+3. `parseBridge` digs the workouts out of fences, prose or several page blocks; `mergeBridge` runs
+   them through `normalizeWorkouts` — **the same code the Pro sync uses, so that path is now
+   exercised against real data** — and drops every on-file workout for a day the reply covers
+   first, the same rule as the CSV import. A CSV-era day (no Hevy id) is therefore replaced, not
+   doubled, and pasting twice is a no-op.
+
+No key, no network call, no server: the no-server design is untouched. The CSV and API routes
+are still there under the same card (**Export file**, **API key**); the route choice is
+`settings.route`.
+
+**His real vocabulary is now a test.** `tools/hevy-vocab.json` is every exercise title in his
+history (39, pulled via the connector) with the muscle each must load first;
+`tools/check-vocab.mjs` fails on a miss, a wrong muscle, or a wrong *variant*. Running it found
+six that were right-muscle-wrong-entry — V-grip row filed as the wide-grip row, a bodyweight
+calf raise filed as a barbell one (so his unweighted sets carried no load), Heel Taps unmatched,
+and so on. They are pinned in `HEVY_LIBRARY` in `match.js`, the one table consulted *before*
+upstream's matcher, keyed on Hevy's verbatim library titles (which users cannot rename, so an
+exact key cannot misfire). **Days already on his phone keep the old matches until re-read**:
+update the app, then Via Claude → *Ask for everything instead*, once.
+
+`tools/real/` (gitignored — the repo is public) holds his history as a Claude reply, for
+`node tools/check-bridge.mjs tools/real/reply.txt`. Regenerate it with
+`node tools/real/make-reply.mjs > tools/real/reply.txt`.
+
+Known and left alone: Hevy logs **Walking Lunge** by distance (8 m, no reps). Converting metres
+to reps would be inventing a stride length, so each such set counts as one rep of its load.
 
 ## The readiness ring, and the rule attached to it
 
@@ -163,6 +204,8 @@ node tools/find-exercise.mjs "face+pull" "hip+thrust" # search the catalogue whe
 node tools/check-backup.mjs                          # export -> restore round trip
 node tools/check-sanity.mjs                          # no name resolves to the wrong body part
 node tools/check-reimport.mjs tools/hevy-fixture.csv # a matching fix reaches days already on file
+node tools/check-vocab.mjs                           # his real 39 exercises: expect 39/39
+node tools/check-bridge.mjs [tools/real/reply.txt]   # a pasted Claude reply -> state -> fatigue
 ```
 
 `check-matching.mjs` reporting anything below 61/62 is a regression. The single expected miss is

@@ -4,3 +4,6 @@ dev-dist/
 *.local
 .DS_Store
 tools/hevy-fixture.csv
+
+# Real training data pulled for local testing - the repo is public
+tools/real/

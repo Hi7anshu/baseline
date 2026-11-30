@@ -223,6 +223,35 @@ const HEVY_ALIAS = {
   'one leg extension|machine': '0585',
 }
 
+/**
+ * Hevy's own library titles, verbatim, pinned to the catalogue entry they mean.
+ *
+ * These are the one place a hand mapping is trusted *ahead of* upstream's matcher, and the
+ * reason is that the matcher is right about the muscle and wrong about the variant — which for
+ * this model is not cosmetic. "Standing Calf Raise" reaches "barbell standing calf raise"; he
+ * logs it with no weight, so on a barbell entry the set carries no load at all, where the
+ * bodyweight entry adds his body mass. "Seated Cable Row - V Grip" reaches the *wide-grip* row.
+ * Each was found by running his real Hevy history (via the Hevy connector, 2026-11-30) through
+ * `tools/check-vocab.mjs`, and each id was checked against the catalogue by hand.
+ *
+ * Keyed on the exact title Hevy ships for a library exercise. Those titles are fixed — Hevy does
+ * not let you rename a library exercise — so an exact key cannot misfire on anything else.
+ */
+const HEVY_LIBRARY = {
+  'standing calf raise': '1373',                    // bodyweight standing calf raise
+  'standing calf raise (bodyweight)': '1373',
+  'seated cable row - v grip (cable)': '0861',      // cable seated row — not the wide-grip one
+  'seated cable row - bar grip': '0861',
+  'shoulder press (machine plates)': '0603',        // lever shoulder press
+  'shoulder press (machine)': '0603',
+  'squat (smith machine)': '0770',                  // smith squat
+  'back extension (hyperextension)': '0489',        // hyperextension, bodyweight
+  'heel taps': '0006',                              // alternate heel touchers — abs, obliques
+  'heel touches': '0006',
+  running: '0684',                                  // run (equipment) — cardio
+  'treadmill running': '0684',
+}
+
 const aliasHit = (base, qualifier) =>
   HEVY_ALIAS[`${base}|${qualifier}`] || HEVY_ALIAS[base] || null
 
@@ -298,6 +327,9 @@ export function resolveName(name, overrides) {
   const chosen = overrides?.[overrideKey(name)]
   if (chosen?.ex && EXIDX[chosen.ex]) return chosen.ex
   if (chosen?.muscles?.length) return null   // handled as a muscle assignment, not a catalogue id
+
+  const pinned = HEVY_LIBRARY[String(name || '').toLowerCase().replace(/\s+/g, ' ').trim()]
+  if (pinned && EXIDX[pinned]) return pinned
 
   // The name exactly as written, first and on its own — upstream's matcher is the authority
   // and must never be second-guessed by a rewrite that happens to also match.

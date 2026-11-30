@@ -7,14 +7,23 @@ import { THEMES, resolveTheme } from '../lib/theme.js'
 import { canLink, linkFile, linkedFile, readLinked, forgetLink } from '../lib/linked-file.js'
 import { dataAge, agoLabel, STALE_DAYS } from '../lib/freshness.js'
 import { buildDigest, DIGEST_PROMPT } from '../lib/digest.js'
+import { bridgePrompt, claudeLink, parseBridge, mergeBridge, sinceFor } from '../lib/bridge.js'
 import Unidentified from './Unidentified.jsx'
+
+const ROUTES = [
+  { id: 'claude', label: 'Via Claude' },
+  { id: 'file', label: 'Export file' },
+  { id: 'api', label: 'API key' },
+]
+
+const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 /**
  * Getting training in, and back out.
  *
- * Two routes, same destination. The CSV export works on any Hevy account; the developer API
- * needs Hevy Pro but keeps itself current without you doing anything. Both land in the same
- * state, so switching later costs nothing.
+ * Three routes, same destination. Claude's Hevy connector works on a free account and needs no
+ * file; the CSV export works anywhere; the developer API needs Hevy Pro. All three land in the
+ * same state with the same day-is-authoritative merge, so switching between them costs nothing.
  */
 export default function Data({ S, settings, fatigue, commitState, commitSettings }) {
   const [busy, setBusy] = useState(null)
@@ -25,8 +34,57 @@ export default function Data({ S, settings, fatigue, commitState, commitSettings
   const weightFile = useRef(null)
   const backupFile = useRef(null)
   const [linked, setLinked] = useState(null)
+  const [reply, setReply] = useState('')
+  const [everything, setEverything] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const route = settings.route || 'claude'
 
   const age = useMemo(() => dataAge(S), [S.workouts])
+  const since = useMemo(() => (everything ? null : sinceFor(S)), [S.workouts, everything])
+  const prompt = useMemo(() => bridgePrompt(since), [since])
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2400)
+    } catch {
+      failed('Copying was blocked. Use Open Claude instead — the request is typed in for you.')
+    }
+  }
+
+  // Reading the clipboard needs a user gesture and, on iOS, a tap on the system's Paste bubble.
+  // Where it is refused the text box below still works, so a refusal only reveals it.
+  async function pasteReply() {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text.trim()) return failed('The clipboard is empty. Copy Claude\'s reply first.')
+      setReply(text)
+      await importReply(text)
+    } catch {
+      failed('This browser would not hand over the clipboard. Long-press the box below and paste.')
+    }
+  }
+
+  async function importReply(text = reply) {
+    setErr(null); setMsg(null)
+    const { workouts, error } = parseBridge(text)
+    if (error) return failed(error)
+    setBusy(`Reading ${workouts.length} workouts…`)
+    try {
+      const { state, stats } = mergeBridge(S, workouts)
+      await commitState(state)
+      await commitSettings({ ...settings, lastBridge: new Date().toISOString() })
+      setReply('')
+      setEverything(false)
+      done(
+        `${stats.added} new workout${stats.added === 1 ? '' : 's'}, ${stats.refreshed} refreshed — ${stats.total} total.`,
+        stats.unplaced,
+      )
+    } catch (ex) {
+      failed(ex.message || 'Could not read that reply.')
+    }
+  }
 
   // Only asked for where the API exists; on Android and iOS this stays null and the card that
   // uses it never renders.
@@ -258,137 +316,182 @@ export default function Data({ S, settings, fatigue, commitState, commitSettings
         <div className="note busy">
           Newest workout is from {age.newest} — {agoLabel(age.days)}. Fatigue decays with the
           clock whether or not anything is imported, so after {STALE_DAYS} days the maps drift
-          toward "everything ready" simply because nothing new has arrived. Re-export and import
-          before reading them.
+          toward "everything ready" simply because nothing new has arrived. Sync below before
+          reading them.
         </div>
       )}
 
-      {canLink() && (
-        <section className="card">
-          <h2 className="c-h">Linked export</h2>
-          {linked ? (
-            <>
-              <p className="p">
-                Linked to <strong>{linked.name}</strong>. Hevy overwrites the same file every
-                time you export, so this re-reads whatever is at that path now — no picker.
+      <section className="card hub">
+        <div className="hub-head">
+          <div>
+            <h2 className="hub-t">Hevy</h2>
+            <p className={'hub-s' + (age.stale ? ' stale' : '')}>
+              {age.empty
+                ? 'Nothing imported yet'
+                : `Newest workout ${agoLabel(age.days)} · ${S.workouts.length} on file`}
+            </p>
+          </div>
+          <span className={'dot-state' + (age.empty ? ' off' : age.stale ? ' stale' : '')} aria-hidden="true" />
+        </div>
+
+        <div className="seg">
+          {ROUTES.map(r => (
+            <button
+              key={r.id}
+              className={'seg-b' + (route === r.id ? ' on' : '')}
+              onClick={() => { setErr(null); setMsg(null); commitSettings({ ...settings, route: r.id }) }}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+
+        {route === 'claude' && (
+          <>
+            <ol className="steps">
+              <li>
+                <div className="step-h">Ask Claude to read Hevy</div>
+                <p className="step-p">
+                  {since
+                    ? <>Asks for everything since <strong>{shortDate(since)}</strong> — a week of overlap, so late edits come through.</>
+                    : <>Asks for your whole history. Use this the first time, or to re-match old sessions.</>}
+                </p>
+                <div className="btn-row">
+                  <a className="btn primary" href={claudeLink(prompt)} target="_blank" rel="noreferrer">Open Claude ↗</a>
+                  <button className="btn" onClick={copyPrompt}>{copied ? 'Copied' : 'Copy request'}</button>
+                </div>
+                {!age.empty && (
+                  <label className="check">
+                    <input type="checkbox" checked={everything} onChange={e => setEverything(e.target.checked)} />
+                    Ask for everything instead
+                  </label>
+                )}
+              </li>
+              <li>
+                <div className="step-h">Bring the reply back</div>
+                <p className="step-p">Copy Claude's whole answer, then come back here.</p>
+                <button className="btn primary" disabled={!!busy} onClick={pasteReply}>Paste and import</button>
+                <textarea
+                  className="input area mono"
+                  placeholder="…or paste it here by hand"
+                  value={reply}
+                  spellCheck={false}
+                  onChange={e => setReply(e.target.value)}
+                />
+                {reply.trim() && (
+                  <button className="btn" disabled={!!busy} onClick={() => importReply()}>Import pasted reply</button>
+                )}
+              </li>
+            </ol>
+            <details className="why">
+              <summary>How this works</summary>
+              <p>
+                Claude's Hevy connector reads your log on a free account — the same workouts, ids
+                and sets Hevy's Pro API returns. Baseline writes the request, Claude runs it, and
+                the reply lands here through the same code the Pro sync uses. Baseline still makes
+                no network call and holds no key: the sign-in lives in your Claude account, and
+                nothing moves until you paste it. Each day in the reply replaces what is on file
+                for that day, so pasting twice never duplicates anything.
               </p>
+              <p>
+                The connector needs to be switched on in Claude (Settings → Connectors → Hevy). If
+                Claude says it cannot see Hevy, that is the setting to check.
+              </p>
+            </details>
+          </>
+        )}
+
+        {route === 'file' && (
+          <>
+            <p className="p">
+              In Hevy: <strong>Profile → Settings → Export &amp; Import Data → Export Workout Data</strong>,
+              then pick the file. Every day it covers is read fresh, so importing again is always safe.
+            </p>
+            <input ref={file} type="file" accept=".csv,.xml,text/csv" onChange={onFile} hidden />
+            {canLink() && linked ? (
               <div className="btn-row">
-                <button className="btn primary" disabled={!!busy} onClick={onRefresh}>Refresh now</button>
+                <button className="btn primary" disabled={!!busy} onClick={onRefresh}>Re-read {linked.name}</button>
                 <button className="btn" disabled={!!busy} onClick={onUnlink}>Unlink</button>
               </div>
-            </>
-          ) : (
-            <>
-              <p className="p">
-                Pick your Hevy export once and this remembers the file. Every export after that
-                is one button — the file is re-read in place, so it always imports the newest
-                version.
+            ) : (
+              <div className="btn-row">
+                <button className="btn primary" disabled={!!busy} onClick={() => file.current?.click()}>Choose file</button>
+                {canLink() && <button className="btn" disabled={!!busy} onClick={onLink}>Link file</button>}
+              </div>
+            )}
+            <details className="why">
+              <summary>About linking</summary>
+              <p>
+                Hevy overwrites the same file on every export. On desktop Chrome and Edge,
+                <strong> Link file</strong> remembers it, so the next import is one button. Phone
+                browsers cannot hold onto a file, so there it is the picker every time. Via Claude
+                avoids the file altogether.
               </p>
-              <button className="btn primary" disabled={!!busy} onClick={onLink}>Link export file</button>
-            </>
-          )}
-          <p className="foot">
-            Only the reference to the file is stored, and only on this device. Nothing is
-            uploaded, and the app can read it only when you press Refresh.
-          </p>
-        </section>
-      )}
+            </details>
+          </>
+        )}
 
-      <section className="card">
-        <h2 className="c-h">Import from Hevy</h2>
-        <p className="p">
-          In Hevy: <strong>Settings → Export &amp; Import Data → Export Workout Data</strong>. Save the
-          CSV, then pick it here. Importing again is safe and never duplicates anything — every
-          day the file covers is read fresh, so a session you edited in Hevy comes through
-          corrected, and so does anything the app has since learned to identify.
-        </p>
-        <input ref={file} type="file" accept=".csv,.xml,text/csv" onChange={onFile} hidden />
-        <button className="btn primary" disabled={!!busy} onClick={() => file.current?.click()}>
-          Choose CSV file
-        </button>
-        {!canLink() && (
-          <p className="foot">
-            On a desktop browser there is also a <strong>Linked export</strong> card above, which
-            remembers the file so importing is one button. It needs an API that Chrome for
-            Android and Safari on iOS do not have, so on a phone it is not shown — nothing is
-            missing from this version, the browser simply cannot hold onto a file.
-          </p>
+        {route === 'api' && (
+          <>
+            <p className="p">
+              With Hevy Pro, paste the developer key from <strong>hevy.com/settings?developer</strong> and
+              the app pulls new and edited workouts by itself.
+            </p>
+            <input
+              className="input"
+              type="password"
+              placeholder="Hevy API key"
+              value={key}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={e => setKey(e.target.value)}
+            />
+            <div className="btn-row">
+              <button className="btn primary" disabled={!!busy} onClick={() => onSync(false)}>
+                {settings.lastSync ? 'Sync now' : 'Connect and sync'}
+              </button>
+              {settings.lastSync && (
+                <button className="btn" disabled={!!busy} onClick={() => onSync(true)}>Re-read everything</button>
+              )}
+            </div>
+            <p className="foot">
+              {settings.lastSync ? `Last synced ${new Date(settings.lastSync).toLocaleString()}. ` : ''}
+              The key stays on this device and goes nowhere but Hevy. A free account's key is
+              refused — use Via Claude.
+            </p>
+          </>
+        )}
+
+        {busy && <div className="note busy">{busy}</div>}
+        {err && <div className="note err">{err}</div>}
+        {msg && (
+          <div className="note ok">
+            {msg.text}
+            {msg.unmatched?.length > 0 && (
+              <details>
+                <summary>{msg.unmatched.length} exercises could not be identified</summary>
+                <p className="foot">
+                  Left out of the maps rather than guessed at — a wrong reading gets acted on, a
+                  missing one does not. Identify them below and it applies to your history at once.
+                </p>
+                <ul className="unmatched">{msg.unmatched.map(n => <li key={n}>{n}</li>)}</ul>
+              </details>
+            )}
+          </div>
         )}
       </section>
 
       <section className="card">
-        <h2 className="c-h">Import body weight</h2>
+        <h2 className="c-h">Body weight</h2>
         <p className="p">
           A Hevy measurements export, an Apple Health export, or any CSV with a date and a weight.
-          Weights feed the body-composition maths and the load on bodyweight exercises.
+          It sets the load on bodyweight exercises and feeds the body-composition maths.
         </p>
         <input ref={weightFile} type="file" accept=".csv,.xml,text/csv" onChange={onWeightFile} hidden />
         <button className="btn" disabled={!!busy} onClick={() => weightFile.current?.click()}>
           Choose weight file
         </button>
-        <p className="foot">
-          On free Hevy only weight and waist can be recorded at all — everything else is logged
-          under <strong>Body</strong> here instead.
-        </p>
       </section>
-
-      <section className="card">
-        <h2 className="c-h">Automatic sync <span className="tag">Hevy Pro</span></h2>
-        <p className="p">
-          With Pro you get a developer key at <strong>hevy.com/settings?developer</strong>. Paste it
-          here and the app pulls new and edited workouts by itself — no exporting.
-        </p>
-        <input
-          className="input"
-          type="password"
-          placeholder="Hevy API key"
-          value={key}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={e => setKey(e.target.value)}
-        />
-        <button className="btn" disabled={!!busy} onClick={() => onSync(false)}>
-          {settings.lastSync ? 'Sync now' : 'Connect and sync'}
-        </button>
-        {settings.lastSync && (
-          <>
-            <p className="foot">Last synced {new Date(settings.lastSync).toLocaleString()}.</p>
-            <button className="btn small" disabled={!!busy} onClick={() => onSync(true)}>
-              Re-read everything
-            </button>
-            <p className="foot">
-              A normal sync only asks for what changed in Hevy, so a workout already here keeps
-              whatever exercises it was matched to on the day it arrived. When identification
-              improves — or you correct something in Unidentified — this pulls the full history
-              again and re-matches it. Slower, safe to repeat, and it leaves measurements,
-              nutrition and sleep alone.
-            </p>
-          </>
-        )}
-        <p className="foot">
-          The key is stored on this device only and goes nowhere but Hevy. Without Pro the key is
-          rejected — use the CSV import above.
-        </p>
-      </section>
-
-      {busy && <div className="note busy">{busy}</div>}
-      {err && <div className="note err">{err}</div>}
-      {msg && (
-        <div className="note ok">
-          {msg.text}
-          {msg.unmatched?.length > 0 && (
-            <details>
-              <summary>{msg.unmatched.length} exercises could not be identified</summary>
-              <p className="foot">
-                A Hevy CSV carries no muscle information, so these are left out of the fatigue
-                maps rather than guessed at — a wrong reading gets acted on, a missing one does
-                not. Identify them below and it is applied to this history immediately.
-              </p>
-              <ul className="unmatched">{msg.unmatched.map(n => <li key={n}>{n}</li>)}</ul>
-            </details>
-          )}
-        </div>
-      )}
 
       <Unidentified S={S} commitState={commitState} />
 
