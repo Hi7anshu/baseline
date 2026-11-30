@@ -69,6 +69,16 @@ export default function App() {
     await saveState(next)
   }, [])
 
+  // Pull, then send anything this device has not saved yet. The second half is what makes a lost
+  // save recoverable: iOS freezes a hidden page within moments, often before the save started on
+  // the way out reaches GitHub, and the timer that would have retried it dies with the page. A
+  // push with nothing new is a comparison, not a request, so doing this on every open is free.
+  const sync = useCallback(async () => {
+    if (!cloud.status().connected) return
+    await adopt(await cloud.pull(latest.current))
+    await adopt(await cloud.push(latest.current))
+  }, [adopt])
+
   useEffect(() => {
     Promise.all([loadState(), loadSettings(), cloud.load()]).then(([state, s, c]) => {
       // Re-run identification on load. An exercise the matcher could not place last time may be
@@ -81,20 +91,20 @@ export default function App() {
       setSettings(s)
       setReady(true)
       // Pick up anything another device saved. The app is usable before this answers.
-      if (c.connected) cloud.pull(repaired).then(adopt)
+      if (c.connected) sync()
     })
-  }, [adopt])
+  }, [sync])
 
   // Hidden is the last moment this page is sure to run, so a pending save goes out then; coming
   // back is the likeliest moment another device has saved.
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === 'hidden') cloud.flush(latest.current)
-      else cloud.pull(latest.current).then(adopt)
+      else sync()
     }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-  }, [adopt])
+  }, [sync])
 
   // Theme follows the saved preference, and — while that preference is "system" — keeps
   // following the phone as it flips at dusk rather than only at launch.

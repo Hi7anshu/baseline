@@ -5,6 +5,7 @@ import {
   TARGET_MIN, POOR_EFFICIENCY, isDisturbed,
 } from '../lib/sleep.js'
 import { SCALES, summarise as summariseCheckins, correlate, MIN_PAIRS } from '../lib/journal.js'
+import { splits, MIN_SPLIT, sleepWindow, WINDOW_MIN_NIGHTS } from '../lib/sleeplinks.js'
 
 const todayISO = () => {
   const d = new Date()
@@ -304,7 +305,65 @@ function Trend({ S }) {
           is genuinely good for is showing them three weeks of evidence instead of a description.
         </p>
       </section>
+
+      <SleepWindow S={S} />
     </>
+  )
+}
+
+/**
+ * The textbook first move for insomnia, worked out from his own diary.
+ *
+ * Shown as the method's arithmetic, not as advice: it says what CBT-I's sleep restriction would
+ * set, why, how it moves week to week, and who should not try it without a clinician. The rule
+ * in HANDOFF about the existing reading applies here too — "this is what the standard move is",
+ * never "do this".
+ */
+function SleepWindow({ S }) {
+  const w = useMemo(() => sleepWindow(S), [S.sleep])
+  if (!w.ready) {
+    return (
+      <section className="card">
+        <h2 className="c-h">A sleep window to try</h2>
+        <p className="p">
+          Log {WINDOW_MIN_NIGHTS - w.n} more night{WINDOW_MIN_NIGHTS - w.n === 1 ? '' : 's'} in the
+          next fortnight and this works out the window the standard insomnia method would set from
+          your own numbers.
+        </p>
+      </section>
+    )
+  }
+  const pct = Math.round(w.efficiency * 100)
+  return (
+    <section className="card">
+      <h2 className="c-h">A sleep window to try</h2>
+      <div className="window">
+        <div><span className="k">In bed</span><span className="v">{w.bed}</span></div>
+        <div className="window-bar" aria-hidden="true"><span>{fmtDuration(w.window)}</span></div>
+        <div><span className="k">Up</span><span className="v">{w.wake}</span></div>
+      </div>
+      <p className="p">
+        {w.step === 'narrow' && <>Over {w.n} nights you were in bed {fmtDuration(w.inBed)} and asleep {fmtDuration(w.asleep)} — {pct}% efficiency. The method shrinks time in bed to about the time actually slept, keeping the wake time fixed, so the bed goes back to meaning sleep.</>}
+        {w.step === 'hold' && <>Efficiency is {pct}% over {w.n} nights — inside the 85–90% band where the method keeps the window as it is for another week.</>}
+        {w.step === 'widen' && <>Efficiency is {pct}% over {w.n} nights. At 90% or more the method widens the window by 15 minutes, which is what this shows.</>}
+      </p>
+      <details className="why">
+        <summary>How it works, and when not to</summary>
+        <p>
+          This is sleep restriction, the core of CBT-I — the first-line treatment for insomnia.
+          Keep the wake time every day, weekends included; go to bed no earlier than the time
+          shown; get up if you are awake in bed for long. Each week, look here again: at 90%+
+          efficiency the window opens by 15 minutes, under 85% it narrows. It never goes below
+          5h 30m.
+        </p>
+        <p>
+          The first week usually feels worse — you will be sleepier in the day. It is normally done
+          with a clinician, and should not be done alone if you drive or work with machinery while
+          tired, or have bipolar disorder or epilepsy. This is the method's arithmetic from your
+          diary, not a prescription; persistent insomnia is worth taking to a doctor.
+        </p>
+      </details>
+    </section>
   )
 }
 
@@ -376,6 +435,7 @@ function Patterns({ S }) {
 
   return (
     <>
+      <Splits S={S} />
       <section className="card">
         <div className="d-head">
           <h2 className="c-h">What moves together</h2>
@@ -465,3 +525,58 @@ const numOrNull = v => {
 
 const shortDate = iso =>
   new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+
+/**
+ * Nights split by the evening before them.
+ *
+ * The training and meal splits fill themselves in from Hevy and the food log; the rest come from
+ * the diary's tags. A split is shown only when both sides have MIN_SPLIT nights.
+ */
+function Splits({ S }) {
+  const { rows, splits: all } = useMemo(() => splits(S), [S.sleep, S.workouts, S.nutrition])
+  const ready = all.filter(x => x.ready)
+  const mins = v => (v == null ? '—' : Math.round(v) + ' min')
+  const pct = v => (v == null ? '—' : Math.round(v * 100) + '%')
+
+  return (
+    <section className="card">
+      <h2 className="c-h">Your nights, split</h2>
+      {ready.length === 0 ? (
+        <p className="p">
+          Needs {MIN_SPLIT} nights on each side of a split. Training days come from Hevy and last
+          meals from Fuel, so those fill in on their own as you log sleep — {rows} night{rows === 1 ? '' : 's'} in
+          the last 60 days so far.
+        </p>
+      ) : (
+        <ul className="splits">
+          {ready.map(x => {
+            const slower = x.latency[0] != null && x.latency[1] != null ? x.latency[0] - x.latency[1] : null
+            return (
+              <li key={x.id}>
+                <div className="sp-h">
+                  <strong>{x.label}</strong>
+                  {x.auto && <span className="tag">auto</span>}
+                </div>
+                <div className="sp-row">
+                  <span>Fell asleep in <b>{mins(x.latency[0])}</b> vs {mins(x.latency[1])} {x.other}</span>
+                  {slower != null && Math.abs(slower) >= 5 && (
+                    <span className={'sp-d ' + (slower > 0 ? 'worse' : 'better')}>{slower > 0 ? '+' : ''}{Math.round(slower)} min</span>
+                  )}
+                </div>
+                <div className="sp-row dim">
+                  <span>Efficiency {pct(x.efficiency[0])} vs {pct(x.efficiency[1])} · {x.n[0]} and {x.n[1]} nights</span>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <p className="foot">
+        Averages from your own diary, and they show what moved together, not what caused what — a
+        late session and a bad night can both come from the same stressful day. "Auto" splits are
+        worked out from Hevy's session times and the last-meal time in Fuel; the rest from the tags
+        you tick.
+      </p>
+    </section>
+  )
+}

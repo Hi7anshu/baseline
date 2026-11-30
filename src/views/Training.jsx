@@ -6,6 +6,8 @@ import { groupValues, SUM } from '../lib/groups.js'
 import { deltVolume, HEADS } from '../lib/delts.js'
 import Strength from './Strength.jsx'
 import Sessions from './Sessions.jsx'
+import { weeklySets, planPrompt, RANGE } from '../lib/plan.js'
+import { claudeLink } from '../lib/bridge.js'
 import {
   hasEffort, displayScale, scaleName, toScale, isHardSet,
   effortSummary, effortHistogram, effortWeeks, MIN_RATED,
@@ -26,7 +28,7 @@ const WINDOWS = [
 ]
 
 /** How much work went in, and how hard it was — the two halves of a training block. */
-export default function Training({ S }) {
+export default function Training({ S, fatigue }) {
   const [lens, setLens] = useState('volume')
 
   // Effort is optional in Hevy and off by default. A permanently empty lens is worse than no
@@ -45,7 +47,7 @@ export default function Training({ S }) {
           </button>
         ))}
       </div>
-      {showing === 'volume' && <Volume S={S} />}
+      {showing === 'volume' && <Volume S={S} fatigue={fatigue} />}
       {showing === 'strength' && <Strength S={S} />}
       {showing === 'sessions' && <Sessions S={S} />}
       {showing === 'effort' && <Effort S={S} />}
@@ -55,7 +57,7 @@ export default function Training({ S }) {
 
 /* ----------------------------------------------------------------- volume -- */
 
-function Volume({ S }) {
+function Volume({ S, fatigue }) {
   const [days, setDays] = useState(30)
   const [hardOnly, setHardOnly] = useState(false)
   const rated = useMemo(() => hasEffort(S), [S])
@@ -139,11 +141,79 @@ function Volume({ S }) {
           )}
         </p>
       </section>
+
+      <PerWeek S={S} />
+      <PlanWithClaude S={S} fatigue={fatigue} />
     </>
   )
 }
 
 const round = n => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10)
+
+/**
+ * Sets per week for the muscles a programme is built around, against the common 10–20 band.
+ *
+ * Fixed at two weeks rather than following the window above: "per week" over 90 days would
+ * average away the block he is in now, and over 7 days one missed session reads as a crisis.
+ */
+function PerWeek({ S }) {
+  const { rows, sessions } = useMemo(() => weeklySets(S, 14), [S.workouts])
+  const max = Math.max(RANGE[1] * 1.25, ...rows.map(r => r.perWeek))
+  const at = v => `${(v / max) * 100}%`
+  return (
+    <section className="card">
+      <h2 className="c-h">Sets per week</h2>
+      <p className="p" style={{ marginBottom: 12 }}>
+        Last 14 days, {round(sessions)} session{round(sessions) === 1 ? '' : 's'} a week. The band is {RANGE[0]}–{RANGE[1]} sets — where
+        most hypertrophy guidance lands.
+      </p>
+      <ul className="pw">
+        {rows.map(r => (
+          <li key={r.slug}>
+            <span className="pw-n">{r.name}</span>
+            <span className="pw-bar">
+              <span className="pw-band" style={{ left: at(RANGE[0]), width: at(RANGE[1] - RANGE[0]) }} />
+              <span className={'pw-fill ' + r.state} style={{ width: at(Math.max(0.3, r.perWeek)) }} />
+            </span>
+            <span className={'pw-v ' + r.state}>{round(r.perWeek)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="foot">
+        Effective sets, counted the same way as above: 1 for the main muscle, 0.4 for each
+        supporting one. Below the band is the stronger signal — above it is only worth acting on
+        if recovery says so too.
+      </p>
+    </section>
+  )
+}
+
+/** Hand the plan to Claude, which can read and — on his say-so — edit his Hevy routines. */
+function PlanWithClaude({ S, fatigue }) {
+  const [copied, setCopied] = useState(false)
+  const prompt = useMemo(() => planPrompt(S, fatigue), [S.workouts, fatigue])
+  async function copy() {
+    try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2200) } catch { /* the link still works */ }
+  }
+  return (
+    <section className="card">
+      <h2 className="c-h">Plan next week with Claude</h2>
+      <p className="p">
+        Sends these numbers to Claude, which reads your Hevy routines, proposes changes, and only
+        edits them in Hevy after you reply <strong>apply</strong>. Baseline itself still never
+        writes to Hevy.
+      </p>
+      <div className="btn-row">
+        <a className="btn primary" href={claudeLink(prompt)} target="_blank" rel="noreferrer">Open Claude ↗</a>
+        <button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy request'}</button>
+      </div>
+      <details className="why">
+        <summary>What gets sent</summary>
+        <pre className="prompt" style={{ marginTop: 10 }}>{prompt}</pre>
+      </details>
+    </section>
+  )
+}
 
 /* ----------------------------------------------------------------- effort -- */
 

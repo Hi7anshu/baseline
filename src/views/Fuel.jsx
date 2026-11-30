@@ -51,6 +51,9 @@ function Log({ S, commitState }) {
   const [days, setDays] = useState(7)
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(null)
+  const [lastMeal, setLastMeal] = useState('')
+  const [editFoods, setEditFoods] = useState(false)
+  const foods = Object.entries(S.foods || {}).sort((a, b) => a[1].name.localeCompare(b[1].name))
 
   const log = S.nutrition || []
   const summary = useMemo(() => summarise(log, days), [log, days])
@@ -99,18 +102,54 @@ function Log({ S, commitState }) {
   }
 
   async function save() {
-    const entry = { d: date }
+    // Updating a day keeps whatever this save does not mention — typing only a last-meal time
+    // must not wipe the macros already logged for that day.
+    const entry = { ...(log.find(n => n.d === date) || {}), d: date }
     let any = false
     for (const m of MACROS) {
       const n = Number(vals[m.key])
-      if (Number.isFinite(n) && n >= 0 && vals[m.key] !== '') { entry[m.key] = n; any = true }
+      if (Number.isFinite(n) && n >= 0 && vals[m.key] !== '' && vals[m.key] !== undefined) { entry[m.key] = n; any = true }
     }
+    if (/^\d{2}:\d{2}$/.test(lastMeal)) { entry.lastMeal = lastMeal; any = true }
     if (!any) return
     const nutrition = [...log.filter(n => n.d !== date), entry].sort((a, b) => (a.d < b.d ? -1 : 1))
     await commitState({ ...S, nutrition })
-    setVals({}); setPaste('')
+    setVals({}); setPaste(''); setLastMeal('')
     setSaved(date)
     setTimeout(() => setSaved(null), 2500)
+  }
+
+  // A usual meal adds onto what is in the form — or, when the form is empty, onto what is already
+  // logged for that day, so "breakfast" then "lunch" then "dinner" builds the day up.
+  function addFood(f) {
+    setVals(v => {
+      const typed = MACROS.some(m => v[m.key] !== undefined && v[m.key] !== '')
+      const base = typed ? v : (log.find(n => n.d === date) || {})
+      const out = { ...v }
+      for (const m of MACROS) {
+        const a = Number(base[m.key]) || 0
+        const b = Number(f[m.key]) || 0
+        if (a || b) out[m.key] = String(Math.round((a + b) * 10) / 10)
+      }
+      return out
+    })
+  }
+
+  async function saveFood() {
+    const name = (prompt('Name this meal, e.g. "Oats and whey"') || '').trim()
+    if (!name) return
+    const food = { name }
+    for (const m of MACROS) {
+      const n = Number(vals[m.key])
+      if (Number.isFinite(n) && n >= 0 && vals[m.key] !== '' && vals[m.key] !== undefined) food[m.key] = n
+    }
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || String(Date.now())
+    await commitState({ ...S, foods: { ...(S.foods || {}), [id]: food } })
+  }
+
+  async function removeFood(id) {
+    const { [id]: _, ...rest } = S.foods || {}
+    await commitState({ ...S, foods: rest })
   }
 
   async function remove(d) {
@@ -122,7 +161,8 @@ function Log({ S, commitState }) {
   const typed = Number(vals.kcal)
   const mismatch = implied != null && Number.isFinite(typed) && typed > 0
     && Math.abs(implied - typed) > Math.max(150, typed * 0.12)
-  const filled = MACROS.some(m => vals[m.key] !== undefined && vals[m.key] !== '')
+  const macrosTyped = MACROS.some(m => vals[m.key] !== undefined && vals[m.key] !== '')
+  const filled = macrosTyped || /^\d{2}:\d{2}$/.test(lastMeal)
   const existing = log.some(n => n.d === date)
 
   return (
@@ -160,6 +200,29 @@ function Log({ S, commitState }) {
             ))}
           </div>
 
+          {foods.length > 0 && (
+            <div className="field">
+              <span>Usual meals <em>tap to add</em>
+                <button className="linkish" style={{ marginLeft: 8, fontSize: 12 }} onClick={() => setEditFoods(e => !e)}>
+                  {editFoods ? 'Done' : 'Edit'}
+                </button>
+              </span>
+              <div className="chips">
+                {foods.map(([id, f]) => (
+                  <button key={id} className="chip food" onClick={() => (editFoods ? removeFood(id) : addFood(f))}>
+                    {editFoods ? '× ' : '+ '}{f.name}
+                    {f.kcal != null && <small> {Math.round(f.kcal)}</small>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <label className="field">
+            <span>Last meal <em>feeds the sleep patterns</em></span>
+            <input className="input" type="time" value={lastMeal} onChange={e => setLastMeal(e.target.value)} />
+          </label>
+
           {mismatch && (
             <div className="note busy">
               Those macros work out to about {Math.round(implied)} kcal, not {Math.round(typed)}.
@@ -170,6 +233,9 @@ function Log({ S, commitState }) {
           <button className="btn primary" disabled={!filled} onClick={save}>
             {saved === date ? 'Saved' : existing ? 'Update this day' : 'Save day'}
           </button>
+          {macrosTyped && (
+            <button className="btn" onClick={saveFood}>Save these as a usual meal</button>
+          )}
         </div>
       </section>
 

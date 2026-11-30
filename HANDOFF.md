@@ -51,7 +51,11 @@ Two facts make the no-server design possible. Verify both still hold before assu
 | Stale-data warning | Done — `lib/freshness.js`, banner on Recovery, note on Data |
 | Hevy API sync | **Written, never run against a real key** — he has no Pro, see below |
 | Sync via Claude (Hevy connector) | Done 2026-11-30 — **the primary route now**, see below |
-| Cloud backup (encrypted, private GitHub repo) | Done 2026-11-30 — tested against a fake GitHub and a real 401; **not yet run against his real repo** |
+| Cloud backup (encrypted, private GitHub repo) | Done 2026-11-30 — tested against a fake GitHub and a real 401; connected on his iPhone 2026-11-30, first save landed |
+| Sleep → Patterns: nights split by the evening before | Done 2026-11-30 — training and last meal are automatic |
+| Sleep → Trend: sleep window (CBT-I restriction arithmetic) | Done 2026-11-30 |
+| Fuel: usual meals + last-meal time | Done 2026-11-30 |
+| Training → Volume: sets per week + Plan next week with Claude | Done 2026-11-30 |
 | Body-weight import | Done — tested against his real file 2026-09-07 |
 
 ### Hevy Pro: answered, and the answer is no
@@ -136,6 +140,44 @@ sha, with two simulated devices. In the browser it was checked against real GitH
 as a 401 (proving the no-proxy path), plus a stubbed connect, reload and token swap — the
 CryptoKey survived the reload as non-extractable. **Untested: Safari on iOS storing a CryptoKey
 in IndexedDB** (WebKit supports it; not verified on his phone), and his real repo.
+
+## The 2026-11-30 feature pass, and what was ruled out
+
+He has **no smartwatch**, which settled two things: Apple Health would only hold his Sleep Focus
+schedule, not measured sleep, so there is no Health import; the sleep diary stays the record.
+
+- **Nights, split** (`lib/sleeplinks.js`, Sleep → Patterns). Each night gets the evening before
+  it reconstructed from data already in the app — Hevy's session end time and Fuel's
+  `lastMeal` — plus the diary tags, and nights are split on each (after training vs rest; session
+  ended < 3 h before bed; last meal < 2 h before bed; each tag). Shown as average minutes to fall
+  asleep and efficiency on each side, only with `MIN_SPLIT` (3) nights per side, worded "moved
+  together". Splits rather than r because they read in the complaint's own units and need fewer
+  nights; the existing correlations stay below them, untouched.
+- **Sleep window** (Sleep → Trend). The arithmetic of CBT-I sleep restriction from the last 14
+  days: anchored to the median wake time; under 85% efficiency time in bed shrinks to time asleep
+  (never under 5h 30m), 85–90% holds, 90%+ widens by 15 min. Needs 7 nights. Same rule as the
+  existing reading — it says what the textbook move is, that it is normally done with a
+  clinician, the sleepier first week, and who should not do it alone (drowsy driving/machinery,
+  bipolar disorder, epilepsy). **Keep all of that if this card is ever reworded.**
+- **Usual meals and last-meal time** (Fuel). `S.foods` is a map synced by the cloud backup
+  (`MAPS` in `cloud.js`); tapping one adds onto the form, or onto the day already logged. Saving
+  a day now merges into the existing entry, so saving only a last-meal time keeps the macros.
+- **Sets per week + Plan next week with Claude** (`lib/plan.js`, Training → Volume). Effective
+  sets per key muscle over 14 days against a 10–20 band. The plan card writes a request that has
+  Claude read his routines through the Hevy connector, propose before → after changes, and call
+  `update_hevy_routine` **only after he replies "apply"**. Baseline still never writes to Hevy.
+- **Cloud sync on open**: every open and return now pulls *and* pushes. iOS freezes a hidden page
+  before the on-hide save reaches GitHub, and the debounce timer dies with it; the push on the
+  next open is what recovers that save. A push with nothing new is a comparison, not a request.
+
+**Ruled out, with reasons — do not rebuild without new facts:**
+- **Deep links for iOS Shortcuts reminders.** On iPhone a URL opens Safari, not the home-screen
+  app, and the two have separate storage — the link would show an empty Baseline.
+- **Automatic Screen Time.** Neither a web page nor a Shortcut can read iOS Screen Time totals.
+  Late screens stay a diary tag, and now get their own split.
+- **Push reminders.** Need a push server; the constraint stands.
+
+`node tools/check-sleep-links.mjs` covers the splits, the window and the plan request.
 
 ## The readiness ring, and the rule attached to it
 
@@ -242,6 +284,7 @@ node tools/check-reimport.mjs tools/hevy-fixture.csv # a matching fix reaches da
 node tools/check-vocab.mjs                           # his real 39 exercises: expect 39/39
 node tools/check-bridge.mjs [tools/real/reply.txt]   # a pasted Claude reply -> state -> fatigue
 node tools/check-cloud.mjs                           # encryption, 3-way merge, two devices, conflicts
+node tools/check-sleep-links.mjs                     # sleep splits, sleep window, weekly sets, plan request
 ```
 
 `check-matching.mjs` reporting anything below 61/62 is a regression. The single expected miss is

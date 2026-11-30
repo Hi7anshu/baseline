@@ -38,7 +38,7 @@ const ITERATIONS = 600000
  *  bulk of the state: a year of them encrypted and re-committed several times a day would bloat
  *  the repo, while everything below stays in the tens of kilobytes. */
 export const KEYED = ['measurements', 'nutrition', 'sleep', 'checkins', 'bodyweight']
-export const MAPS = ['profile', 'overrides']
+export const MAPS = ['profile', 'overrides', 'foods']
 
 export const pick = S => Object.fromEntries([
   ...KEYED.map(k => [k, Array.isArray(S?.[k]) ? S[k] : []]),

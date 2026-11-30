@@ -781,3 +781,40 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 .setup { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; color: var(--dim); font-size: 13px; line-height: 1.55; }
 .setup a { color: var(--accent); }
 .form .input { margin: 0; }
+
+/* ------------------------------------------------------------ sleep extras -- */
+.window { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-bottom: 14px; }
+.window > div:not(.window-bar) { display: grid; gap: 2px; }
+.window .k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+.window .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.window-bar {
+  height: 34px; border-radius: 999px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 18%, var(--sunk)); color: var(--ink); font-size: 13px; font-weight: 600;
+}
+.splits { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.splits li { padding: 11px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.splits li:first-child { border-top: 0; padding-top: 0; }
+.sp-h { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.sp-h .tag { margin-left: 0; }
+.sp-row { display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--dim); }
+.sp-row > span:first-child { flex: 1; }
+.sp-row b { color: var(--ink); font-weight: 650; }
+.sp-row.dim { color: var(--faint); font-size: 12px; }
+.sp-d { font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sp-d.worse { color: var(--recovering); }
+.sp-d.better { color: var(--ready); }
+
+/* ----------------------------------------------------------------- foods -- */
+.chip.food { appearance: none; border: 1px solid var(--line); font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+.chip.food small { color: var(--faint); font-size: 11.5px; }
+
+/* -------------------------------------------------------------- per week -- */
+.pw { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.pw li { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; }
+.pw-n { font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-bar { position: relative; height: 10px; border-radius: 5px; background: var(--sunk); overflow: hidden; }
+.pw-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ready) 16%, transparent); }
+.pw-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 3px; background: var(--accent); }
+.pw-fill.low { background: var(--recovering); }
+.pw-v { font-size: 13px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.pw-v.low { color: var(--recovering); }

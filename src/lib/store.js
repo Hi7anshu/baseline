@@ -16,7 +16,8 @@ export const emptyState = () => ({
   exWeights: {},     // seeded by mergeImport; unused here but keeps the contract intact
   overrides: {},     // exercise name -> your own identification, applied to every import
   measurements: [],  // [{ d, weight, neck, waist, hips, chest, arm, thigh, calf }]
-  nutrition: [],     // [{ d, kcal, protein, carbs, fat }]
+  nutrition: [],     // [{ d, kcal, protein, carbs, fat, lastMeal? 'HH:MM' }]
+  foods: {},         // usual meals: id -> { name, kcal, protein, carbs, fat }
   sleep: [],         // [{ d, bed, wake, latency, wakings, waso, quality, note, tags }]
   checkins: [],      // [{ d, mood, energy, stress, soreness, note }]
   profile: {},       // { heightCm, sex, dob, activity } — only ever used for local maths
