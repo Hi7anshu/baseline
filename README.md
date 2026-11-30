@@ -32,10 +32,14 @@ machine running.
 |---|---|
 | **Hevy's servers** | Source of truth for training. Your account, your history, their backups. |
 | **Your phone** | An IndexedDB cache, plus measurements and nutrition, which live only here. |
+| **Your GitHub (optional)** | An encrypted copy of what lives only on your phone, in a private repo you own. |
 | **Anywhere else** | Nothing. The host serves files and sees no data. |
 
 Training can always be rebuilt from Hevy. Measurements and nutrition are logged here and exist
-nowhere else, so use **Export backup** on the Data tab if they matter to you.
+nowhere else, so connect **Cloud backup** on the Data tab: a private GitHub repo you own,
+saved automatically and encrypted with a passphrase only you know (GitHub sees ciphertext; the
+browser talks to GitHub directly, so there is still no server). **Export backup** still works
+as a second copy.
 
 ---
 

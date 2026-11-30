@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as cloud from './lib/cloud.js'
 import { fatigueOf, strengthOf } from './vendor/lib/recovery.js'
 import { registerCustom } from './vendor/lib/exercises.js'
 import { loadState, saveState, loadSettings, saveSettings, emptyState } from './lib/store.js'
@@ -53,18 +54,47 @@ export default function App() {
   // what time it is — fatigue, the ETA and the body map must not disagree by a few milliseconds.
   const [now, setNow] = useState(() => Date.now())
 
+  // The newest state, for callbacks that outlive the render they were made in: a cloud save that
+  // returns another device's edits must land on today's state, not on the copy it started from.
+  const latest = useRef(S)
+  latest.current = S
+
+  // Fields from the cloud are applied over whatever is current, saved locally, and not sent back
+  // up — they came from there.
+  const adopt = useCallback(async fields => {
+    if (!fields) return
+    const next = reresolveCustoms({ ...latest.current, ...fields })
+    latest.current = next
+    setS(next)
+    await saveState(next)
+  }, [])
+
   useEffect(() => {
-    Promise.all([loadState(), loadSettings()]).then(([state, s]) => {
+    Promise.all([loadState(), loadSettings(), cloud.load()]).then(([state, s, c]) => {
       // Re-run identification on load. An exercise the matcher could not place last time may be
       // placeable now — improving the matcher then repairs existing history by itself, with no
       // re-import. Returns the same object when nothing changed, so this is free in the normal case.
       const repaired = reresolveCustoms(state)
       if (repaired !== state) saveState(repaired)
+      latest.current = repaired
       setS(repaired)
       setSettings(s)
       setReady(true)
+      // Pick up anything another device saved. The app is usable before this answers.
+      if (c.connected) cloud.pull(repaired).then(adopt)
     })
-  }, [])
+  }, [adopt])
+
+  // Hidden is the last moment this page is sure to run, so a pending save goes out then; coming
+  // back is the likeliest moment another device has saved.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') cloud.flush(latest.current)
+      else cloud.pull(latest.current).then(adopt)
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [adopt])
 
   // Theme follows the saved preference, and — while that preference is "system" — keeps
   // following the phone as it flips at dusk rather than only at launch.
@@ -83,9 +113,11 @@ export default function App() {
   }, [])
 
   const commitState = useCallback(async next => {
+    latest.current = next
     setS(next)
     await saveState(next)
-  }, [])
+    cloud.schedule(() => latest.current, adopt)
+  }, [adopt])
 
   const commitSettings = useCallback(async next => {
     setSettings(next)
@@ -118,7 +150,7 @@ export default function App() {
   if (!ready) return <div className="boot">Loading…</div>
 
   const blocked = !S.workouts.length && NEEDS_TRAINING.has(tab)
-  const shared = { S, settings, now, opts, fatigue, strength, commitState, commitSettings, goTo: setTab }
+  const shared = { S, settings, now, opts, fatigue, strength, commitState, commitSettings, adopt, goTo: setTab }
 
   return (
     <div className="app">

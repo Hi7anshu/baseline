@@ -776,3 +776,8 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 .why summary { cursor: pointer; color: var(--dim); font-size: 13px; }
 .why p { margin: 10px 0 0; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
 .hub .note { margin-top: 14px; }
+
+/* ----------------------------------------------------------- cloud backup -- */
+.setup { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.setup a { color: var(--accent); }
+.form .input { margin: 0; }

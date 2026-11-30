@@ -51,6 +51,7 @@ Two facts make the no-server design possible. Verify both still hold before assu
 | Stale-data warning | Done — `lib/freshness.js`, banner on Recovery, note on Data |
 | Hevy API sync | **Written, never run against a real key** — he has no Pro, see below |
 | Sync via Claude (Hevy connector) | Done 2026-11-30 — **the primary route now**, see below |
+| Cloud backup (encrypted, private GitHub repo) | Done 2026-11-30 — tested against a fake GitHub and a real 401; **not yet run against his real repo** |
 | Body-weight import | Done — tested against his real file 2026-09-07 |
 
 ### Hevy Pro: answered, and the answer is no
@@ -101,6 +102,40 @@ update the app, then Via Claude → *Ask for everything instead*, once.
 
 Known and left alone: Hevy logs **Walking Lunge** by distance (8 m, no reps). Converting metres
 to reps would be inventing a stride length, so each such set counts as one rep of its load.
+
+## Cloud backup: a backend with nothing running
+
+He asked for a backend on 2026-11-30, under the same rule as always — no machine that stays on.
+`lib/cloud.js` saves what exists only on the device (sleep, check-ins, nutrition, measurements,
+body weight, profile, exercise overrides) to **one encrypted file in a private GitHub repo he
+owns**. Workouts are deliberately left out: Hevy is their backup, and re-committing a growing
+encrypted blob several times a day would bloat the repo.
+
+- **No server, no key in the app.** `api.github.com` answers browsers directly (CORS `*`,
+  Authorization and PUT allowed — preflight checked 2026-11-30). The token is a fine-grained PAT
+  he creates, scoped to that one repo with Contents read/write, pasted on the device. It is kept
+  in its own IndexedDB key (`baseline-cloud`), **not in settings**, so backup files never carry it.
+- **GitHub sees ciphertext only.** AES-GCM-256, key from PBKDF2-SHA-256 at 600k iterations. The
+  passphrase is never stored; the derived key is stored as a **non-extractable CryptoKey** so
+  saves need no prompt. Lose the passphrase and the cloud copy is unreadable — the UI says so, and
+  the file export stays as the second copy.
+- **Every save is a commit**, so history is free. Saves are debounced 20 s after a change and
+  flushed on `visibilitychange → hidden`; a pull runs on open and on return to the app.
+- **Two devices merge three-way** against the last version this device synced (`base`), per
+  record — by date for diary data, by key for maps. Deletions propagate, edits on both sides
+  survive, and when both changed the same record the device being edited wins. A stale sha comes
+  back as 409; `push` merges and retries once.
+- **Clear local copy** calls `forgetBase()` first. Without it the empty state reads as
+  "everything deleted here" and the merge would send that up. **Restore backup** is different on
+  purpose: a restore means *replace*, so its deletions do propagate (git history still has them).
+- `schedule()` takes a getter, not a state — a pull can land between scheduling and firing, and
+  saving the old snapshot would undo it.
+
+`node tools/check-cloud.mjs` runs all of it against a fake GitHub that returns 409 on a stale
+sha, with two simulated devices. In the browser it was checked against real GitHub only as far
+as a 401 (proving the no-proxy path), plus a stubbed connect, reload and token swap — the
+CryptoKey survived the reload as non-extractable. **Untested: Safari on iOS storing a CryptoKey
+in IndexedDB** (WebKit supports it; not verified on his phone), and his real repo.
 
 ## The readiness ring, and the rule attached to it
 
@@ -206,6 +241,7 @@ node tools/check-sanity.mjs                          # no name resolves to the w
 node tools/check-reimport.mjs tools/hevy-fixture.csv # a matching fix reaches days already on file
 node tools/check-vocab.mjs                           # his real 39 exercises: expect 39/39
 node tools/check-bridge.mjs [tools/real/reply.txt]   # a pasted Claude reply -> state -> fatigue
+node tools/check-cloud.mjs                           # encryption, 3-way merge, two devices, conflicts
 ```
 
 `check-matching.mjs` reporting anything below 61/62 is a regression. The single expected miss is

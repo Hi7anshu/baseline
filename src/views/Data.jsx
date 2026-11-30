@@ -9,6 +9,8 @@ import { dataAge, agoLabel, STALE_DAYS } from '../lib/freshness.js'
 import { buildDigest, DIGEST_PROMPT } from '../lib/digest.js'
 import { bridgePrompt, claudeLink, parseBridge, mergeBridge, sinceFor } from '../lib/bridge.js'
 import Unidentified from './Unidentified.jsx'
+import Cloud from './Cloud.jsx'
+import * as cloud from '../lib/cloud.js'
 
 const ROUTES = [
   { id: 'claude', label: 'Via Claude' },
@@ -25,7 +27,7 @@ const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefine
  * file; the CSV export works anywhere; the developer API needs Hevy Pro. All three land in the
  * same state with the same day-is-authoritative merge, so switching between them costs nothing.
  */
-export default function Data({ S, settings, fatigue, commitState, commitSettings }) {
+export default function Data({ S, settings, fatigue, commitState, commitSettings, adopt }) {
   const [busy, setBusy] = useState(null)
   const [msg, setMsg] = useState(null)
   const [err, setErr] = useState(null)
@@ -304,10 +306,17 @@ export default function Data({ S, settings, fatigue, commitState, commitSettings
   }
 
   async function onClear() {
-    if (!confirm('Clear the local copy? Your Hevy account is untouched — re-import or re-sync brings it all back.')) return
+    const backedUp = cloud.status().connected
+    if (!confirm(backedUp
+      ? 'Clear the local copy? Training comes back from Hevy, and your logs come straight back from the cloud backup.'
+      : 'Clear the local copy? Your Hevy account is untouched — re-import or re-sync brings training back. Sleep, food and measurements exist only here and will be gone.')) return
+    // Clearing is not deleting: with a backup connected, the empty state must not be read as
+    // "everything removed here" and sent up. Forget the sync point first, then pull it back in.
+    if (backedUp) await cloud.forgetBase()
     await commitState(emptyState())
     await commitSettings({ ...settings, lastSync: null })
-    done('Local copy cleared.')
+    if (backedUp) await adopt(await cloud.pull(emptyState()))
+    done(backedUp ? 'Local copy cleared; your logs were restored from the cloud backup.' : 'Local copy cleared.')
   }
 
   return (
@@ -480,6 +489,8 @@ export default function Data({ S, settings, fatigue, commitState, commitSettings
           </div>
         )}
       </section>
+
+      <Cloud S={S} adopt={adopt} />
 
       <section className="card">
         <h2 className="c-h">Body weight</h2>
